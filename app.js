@@ -16,8 +16,6 @@
     st: 'queue',
     room: (k) => `https://claude.ai/code/project/${Src.rooms()[k]}`,
     owner: (r) => M.D.items.find((i) => tid(i.url) === r.th)?.project,
-    // 返事を開いてから30分は印を出す。送ったかは分からないので、札も数も消さない
-    seen(r) { const o = (mem.get('opened') || {})[r.th]; return o && o.ask === r.ask && Date.now() - o.t < HOUR / 2 ? `${clock(o.t)} に開きました。送ると、数分で消えます` : ''; },
   };
   let tab = 'home', shown = null;
   const reply = (r, th) => ({ ...r, th, url: `${M.room('hq')}?thread=${th}` });
@@ -57,11 +55,6 @@
   function shut() { if (!dlg.open || closing) return; closing = true; Fx.fall(box, () => { closing = false; dlg.close(); shown = null; box.style.transform = ''; }); }
   Fx.pull(dlg, '.bar', box, shut); dlg.addEventListener('cancel', (e) => { e.preventDefault(); shut(); });
 
-  function mark(th) {
-    const r = M.replies.find((x) => x.th === th); if (!r) return;
-    const now = Date.now(), m = mem.get('opened') || {}; for (const k in m) if (now - m[k].t > HOUR / 2) delete m[k];
-    m[th] = { t: now, ask: r.ask }; mem.set('opened', m); document.querySelectorAll('[data-sent]').forEach((e) => { if (e.dataset.sent === th) e.textContent = M.seen(r); });
-  }
   /** 横に並んだ面を切りかえる。行けなければ false */
   const pressed = (l) => l.findIndex((b) => b.getAttribute('aria-pressed') === 'true');
   function toSeg(i, peek) {
@@ -92,7 +85,7 @@
       tab = t.dataset.tab; if (Src.hash) history.replaceState(null, '', '#' + tab); $('nav').style.setProperty('--at', ids.indexOf(tab)); $('nav').querySelectorAll('button').forEach((b) => (b === t ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')));
       Fx.buzz(8); Fx.pop(t.querySelector('svg')); draw(); scrollTo(0, 0); Fx.slide($('#view'), way);
     } else if (p) open({ p: p.dataset.p, i: p.dataset.i });
-    else if (c) { if (c.dataset.th) mark(c.dataset.th); Fx.buzz(8); }
+    else if (c) Fx.buzz(8);
     else if (at('[data-close]') || e.target === dlg) shut();
     else if (at('summary')) Fx.buzz(8);
   });
@@ -107,7 +100,7 @@
   function fromTable(v) {
     const n = +v?.[0]?.[1], at = v?.[0]?.[3], rows = v?.slice(2, 2 + n);
     if (v?.[0]?.[0] !== '件数' || !Number.isInteger(n) || rows.length !== n || !/^\d{4}-\d\d-\d\d \d\d:\d\d$/.test(at || '') || rows.some((c) => !/^cmsg_\w+$/.test(c[1]) || !c[3])) return null;
-    return { at: at.replace(' ', 'T') + ':00+09:00', replies: rows.map((c) => reply({ title: c[3].replace(/^【Mac(操作|起動)】\s*/, ''), mac: (c[3].match(/^【Mac(操作|起動)】/) || [])[1], about: c[4], ask: c[5], rec: c[6], how: c[7] }, c[1])) };
+    return { at: at.replace(' ', 'T') + ':00+09:00', replies: rows.map((c) => reply({ title: c[3].replace(/^【Mac(操作|起動)】\s*/, ''), mac: (c[3].match(/^【Mac(操作|起動)】/) || [])[1], about: c[4], ask: c[5], rec: c[6], how: c[7], at: c[9] || '', bg: c[10] || '' }, c[1])) };
   }
   // 読めなかったときは、前の控えを出す
   const old = () => { if (M.src !== 'wait') return; M.src = 'old'; M.replies = (M.D.replies || []).map((r) => reply(r, tid(r.url))); draw(); };
