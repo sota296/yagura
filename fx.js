@@ -35,6 +35,7 @@ window.Fx = (() => {
     }
   }
 
+  const go0 = go;
   return {
     buzz,
     /** 開いたとき、順に出る */
@@ -49,6 +50,24 @@ window.Fx = (() => {
     pop(el) { go(el, [{ transform: 'scale(.6)' }, { transform: 'scale(1.18)', offset: 0.45 }, { transform: 'none' }], { duration: 420, easing: SPRING }); },
     /** 返事が全部済んだ */
     party() { buzz([15, 60, 25]); spray(innerWidth / 2, innerHeight * 0.3, 44, 170, ['#ffc83d', '#4fd08a', '#ff7a70', '#58b7ff', '#b58cff'], 1500, 420); },
+    /** 横に払って切りかえる。指についてきて、離すと次の面が出る。go(向き, 下見) は、行けるなら true */
+    swipe(root, sel, go) {
+      let el = null, x0 = 0, y0 = 0, dx = 0, t0 = 0, lock = '', ate = 0;
+      root.addEventListener('pointerdown', (e) => { el = null; if (e.pointerType === 'mouse' || e.target.closest('.deck,.seg,.path,.chips,.bar')) return; el = e.target.closest(sel); x0 = e.clientX; y0 = e.clientY; dx = 0; lock = ''; t0 = performance.now(); });
+      root.addEventListener('pointermove', (e) => {
+        if (!el) return; const mx = e.clientX - x0, my = e.clientY - y0;
+        if (!lock) { if (Math.hypot(mx, my) < 10) return; lock = Math.abs(mx) > Math.abs(my) * 1.3 ? 'x' : 'y'; }
+        if (lock !== 'x') return; dx = mx; el.style.transform = `translateX(${go(Math.sign(-dx), true) ? dx : dx * 0.25}px)`;
+      });
+      const end = (e) => {
+        const a = el; el = null; if (!a || lock !== 'x') return; ate = performance.now();
+        const t = a.style.transform, way = Math.sign(-dx); a.style.transform = '';
+        if (e.type === 'pointerup' && (Math.abs(dx) > 70 || (Math.abs(dx) > 30 && performance.now() - t0 < 250)) && go(way, true)) { buzz(8); go(way); return; }
+        go0(a, [{ transform: t }, { transform: 'none' }], { duration: 280, easing: SPRING });
+      };
+      for (const n of ['pointerup', 'pointercancel']) root.addEventListener(n, end);
+      root.addEventListener('click', (e) => { if (performance.now() - ate < 300) { e.preventDefault(); e.stopPropagation(); } }, true);
+    },
     /** 見出しをつかんで下へ引くと閉じる（051） */
     pull(root, sel, sheet, close) {
       let y0 = 0, dy = 0, on = false;

@@ -12,6 +12,7 @@
     D: null, S: {}, src: 'wait', replies: [], repliesAt: null, moved: {}, fresh: {},
     /** そのプロジェクトを最後に開いてから何日たったか */
     away: (p) => { const v = mem.get('viewed') || {}; return v[p] ? Math.floor((Date.now() - v[p]) / (24 * HOUR)) : 0; },
+    pj: null,
     st: 'queue',
     room: (k) => `https://claude.ai/code/project/${Src.rooms()[k]}`,
     owner: (r) => M.D.items.find((i) => tid(i.url) === r.th)?.project,
@@ -61,17 +62,32 @@
     const now = Date.now(), m = mem.get('opened') || {}; for (const k in m) if (now - m[k].t > HOUR / 2) delete m[k];
     m[th] = { t: now, ask: r.ask }; mem.set('opened', m); document.querySelectorAll('[data-sent]').forEach((e) => { if (e.dataset.sent === th) e.textContent = M.seen(r); });
   }
+  /** 横に並んだ面を切りかえる。行けなければ false */
+  const pressed = (l) => l.findIndex((b) => b.getAttribute('aria-pressed') === 'true');
+  function toSeg(i, peek) {
+    const l = [...box.querySelectorAll('[data-seg]')], was = pressed(l); if (i < 0 || i >= l.length || i === was) return false; if (peek) return true;
+    shown.seg = l[i].dataset.seg; shown.i = null; l[i].parentElement.style.setProperty('--at', i); l.forEach((b, k) => b.setAttribute('aria-pressed', k === i));
+    box.querySelectorAll('[data-pane]').forEach((e) => { e.hidden = e.dataset.pane !== shown.seg; if (!e.hidden) Fx.slide(e, Math.sign(i - was)); }); box.scrollTop = 0; return true;
+  }
+  function toStage(i, peek) {
+    const was = View.STAGES.indexOf(M.st); if (i < 0 || i >= View.STAGES.length || i === was) return false; if (peek) return true;
+    M.st = View.STAGES[i]; document.querySelectorAll('[data-st]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.st === M.st)); const e = $('.pane'); e.innerHTML = View.pane(M); Fx.slide(e, Math.sign(i - was)); return true;
+  }
+  function toProject(i, peek) {
+    const l = [...document.querySelectorAll('[data-pj]')], was = pressed(l); if (i < 0 || i >= l.length || i === was) return false; if (peek) return true;
+    M.pj = l[i].dataset.pj; const box_ = document.createElement('div'); box_.innerHTML = View.past(M);
+    const e = $('.hpane'); e.innerHTML = box_.querySelector('.hpane').innerHTML; l.forEach((b, k) => b.setAttribute('aria-pressed', k === i));
+    l[i].scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' }); Fx.slide(e, Math.sign(i - was)); if (!wide.matches) scrollTo(0, 0); return true;
+  }
+  Fx.swipe(dlg, '.panes', (way, peek) => toSeg(pressed([...box.querySelectorAll('[data-seg]')]) + way, peek));
+  Fx.swipe($('#view'), '.pane,.hpane,.path~.pane', (way, peek) => ($('.hpane') && !wide.matches ? toProject(pressed([...document.querySelectorAll('[data-pj]')]) + way, peek) : toStage(View.STAGES.indexOf(M.st) + way, peek)));
   document.addEventListener('click', (e) => {
     const at = (s) => e.target.closest(s), t = at('[data-tab]'), p = at('[data-p]'), c = at('a');
-    const s = at('[data-seg]'), st = at('[data-st]');
-    if (s) {
-      const l = [...box.querySelectorAll('[data-seg]')], i = l.indexOf(s), was = l.findIndex((b) => b.ariaPressed === 'true' || b.getAttribute('aria-pressed') === 'true'); if (i === was) return;
-      shown.seg = s.dataset.seg; shown.i = null; s.parentElement.style.setProperty('--at', i); l.forEach((b) => b.setAttribute('aria-pressed', b === s));
-      box.querySelectorAll('[data-pane]').forEach((e) => { e.hidden = e.dataset.pane !== shown.seg; if (!e.hidden) Fx.slide(e, Math.sign(i - was)); }); box.scrollTop = 0; Fx.buzz(8);
-    } else if (st) {
-      const l = [...document.querySelectorAll('[data-st]')], way = Math.sign(l.indexOf(st) - l.findIndex((b) => b.dataset.st === M.st)); if (!way) return;
-      M.st = st.dataset.st; l.forEach((b) => b.setAttribute('aria-pressed', b === st)); const e = $('.pane'); e.innerHTML = View.pane(M); Fx.slide(e, way); Fx.buzz(8);
-    } else if (t) {
+    const s = at('[data-seg]'), st = at('[data-st]'), pj = at('[data-pj]');
+    if (s) { if (toSeg([...box.querySelectorAll('[data-seg]')].indexOf(s))) Fx.buzz(8); }
+    else if (st) { if (toStage(View.STAGES.indexOf(st.dataset.st))) Fx.buzz(8); }
+    else if (pj) { if (toProject([...document.querySelectorAll('[data-pj]')].indexOf(pj))) Fx.buzz(8); }
+    else if (t) {
       const ids = View.TABS.map((x) => x[0]), way = Math.sign(ids.indexOf(t.dataset.tab) - ids.indexOf(tab)); if (!way) { scrollTo({ top: 0, behavior: 'smooth' }); return Fx.pop(t.querySelector('svg')); }
       tab = t.dataset.tab; if (Src.hash) history.replaceState(null, '', '#' + tab); $('nav').style.setProperty('--at', ids.indexOf(tab)); $('nav').querySelectorAll('button').forEach((b) => (b === t ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')));
       Fx.buzz(8); Fx.pop(t.querySelector('svg')); draw(); scrollTo(0, 0); Fx.slide($('#view'), way);
