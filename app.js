@@ -9,7 +9,10 @@
   const day = (t) => { const j = new Date(+t + 9 * HOUR); return `${j.getUTCMonth() + 1}/${j.getUTCDate()} ${clock(t)}`; };
 
   const M = {
-    D: null, S: {}, src: 'wait', replies: [], repliesAt: null, moved: {}, st: 'queue',
+    D: null, S: {}, src: 'wait', replies: [], repliesAt: null, moved: {}, fresh: {},
+    /** そのプロジェクトを最後に開いてから何日たったか */
+    away: (p) => { const v = mem.get('viewed') || {}; return v[p] ? Math.floor((Date.now() - v[p]) / (24 * HOUR)) : 0; },
+    st: 'queue',
     room: (k) => `https://claude.ai/code/project/${Src.rooms()[k]}`,
     owner: (r) => M.D.items.find((i) => tid(i.url) === r.th)?.project,
     // 返事を開いてから30分は印を出す。送ったかは分からないので、札も数も消さない
@@ -21,10 +24,11 @@
   /** 前に見たときの中身と比べる。1時間以上あけて開いたら、新しい回として数える */
   function look() {
     if (document.visibilityState === 'hidden') return;
-    const now = Date.now(), cur = Object.fromEntries(M.D.items.map((i) => [i.id, [i.stage, i.where]])), m = mem.get('seen') || { base: null, cur, last: now };
-    if (now - m.last > HOUR) m.base = m.cur;
+    const now = Date.now(), cur = Object.fromEntries(M.D.items.map((i) => [i.id, [i.stage, i.where]])), logs = Object.fromEntries(Object.entries(M.S).map(([k, p]) => [k, (p.log || []).length])), m = mem.get('seen') || { base: null, cur, logs, last: now };
+    if (now - m.last > HOUR) { m.base = m.cur; m.was = m.logs; }
+    M.fresh = m.was ? Object.fromEntries(Object.keys(logs).map((k) => [k, Math.max(0, logs[k] - (m.was[k] ?? 0))])) : {};
     M.moved = m.base ? Object.fromEntries(Object.keys(cur).filter((k) => String(m.base[k]) !== String(cur[k])).map((k) => [k, 1])) : {};
-    mem.set('seen', { base: m.base, cur, last: now });
+    mem.set('seen', { base: m.base, was: m.was, cur, logs, last: now });
   }
   function head() {
     const big = wide.matches || tab === 'home' ? (M.src !== 'wait' && M.replies.length ? `返事待ち ${M.replies.length}` : document.title) : View.TABS.find((t) => t[0] === tab)[1], at = Math.min(new Date(M.D.updated), M.repliesAt ? new Date(M.repliesAt) : Infinity), old = Date.now() - at > 36 * HOUR;
@@ -46,7 +50,8 @@
   }
   function dots() { const d = $('.deck'), i = Math.round(d.scrollLeft / Math.max(1, (d.scrollWidth - d.clientWidth) / Math.max(1, d.children.length - 1))) || 0; document.querySelectorAll('.dots i').forEach((e, k) => e.classList.toggle('on', k === i)); }
 
-  function open(what) { shown = what; box.innerHTML = View.sheet(M, what.p, what.i); box.style.transform = ''; box.scrollTop = 0; dlg.showModal(); Fx.buzz(8); Fx.rise(box); if (what.i) box.querySelector('details[open]')?.scrollIntoView({ block: 'center' }); }
+  const viewed = (ids) => { const v = mem.get('viewed') || {}; for (const [id, always] of ids) if (always || !v[id]) v[id] = Date.now(); mem.set('viewed', v); };
+  function open(what) { shown = what; viewed([[what.p, 1]]); box.innerHTML = View.sheet(M, what.p, what.i); box.style.transform = ''; box.scrollTop = 0; dlg.showModal(); Fx.buzz(8); Fx.rise(box); if (what.i) box.querySelector('details[open]')?.scrollIntoView({ block: 'center' }); }
   let closing = false;
   function shut() { if (!dlg.open || closing) return; closing = true; Fx.fall(box, () => { closing = false; dlg.close(); shown = null; box.style.transform = ''; }); }
   Fx.pull(dlg, '.bar', box, shut); dlg.addEventListener('cancel', (e) => { e.preventDefault(); shut(); });
@@ -98,7 +103,7 @@
   }
   let first = true;
   function board(d, story) {
-    M.D = d; M.S = story || {}; if (first) pick(); look(); draw();
+    M.D = d; M.S = story || {}; viewed(d.items.map((i) => [i.project, 0])); if (first) pick(); look(); draw();
     if (first) Fx.stagger(document.querySelectorAll('.tile,#view .row')); first = false;
   }
   document.addEventListener('visibilitychange', () => { if (M.D && document.visibilityState === 'visible') { look(); draw(); } });
