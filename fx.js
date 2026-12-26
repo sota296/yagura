@@ -1,4 +1,4 @@
-/* 手ざわり。押すと縮んで戻る、下から出る、全部済んだら紙吹雪。考え方は motion-prompt の 001・002・051・060。 */
+/* 手ざわり。押すと縮んで戻る、下から出る、全部済んだら紙吹雪。考え方は、motion-prompt の 001・002・051・060。 */
 window.Fx = (() => {
   const calm = () => matchMedia('(prefers-reduced-motion:reduce)').matches;
   const SPRING = 'cubic-bezier(.3,1.7,.5,1)', OUT = 'cubic-bezier(.2,.8,.2,1)';
