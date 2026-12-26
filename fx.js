@@ -1,0 +1,61 @@
+/* 手ざわり。押すと縮んで戻る、下から出る、全部済んだら紙吹雪。考え方は motion-prompt の 001・002・051・060。 */
+window.Fx = (() => {
+  const calm = () => matchMedia('(prefers-reduced-motion:reduce)').matches;
+  const SPRING = 'cubic-bezier(.3,1.7,.5,1)', OUT = 'cubic-bezier(.2,.8,.2,1)';
+  const go = (el, frames, opt) => (el && !calm() ? el.animate(frames, opt) : null);
+
+  /* iPhone には、ふるわせる命令がない。隠したスイッチを切りかえて頼む（新しい iOS では効かないことがある） */
+  let sw = null;
+  const buzz = (n) => {
+    try {
+      if (navigator.vibrate) return void navigator.vibrate(n);
+      if (!sw) {
+        sw = document.createElement('label'); sw.style.cssText = 'position:fixed;left:-99px;opacity:0;pointer-events:none'; sw.setAttribute('aria-hidden', 'true');
+        sw.innerHTML = '<input type="checkbox" switch tabindex="-1">'; document.body.append(sw);
+      }
+      sw.click();
+    } catch { /* ふるえなくても動く */ }
+  };
+
+  /* 押しているあいだ沈む。すばやく離しても、少しだけ沈んで見えるようにする */
+  let held = null, at = 0;
+  const up = () => { const b = held; held = null; if (b) setTimeout(() => b.classList.remove('dn'), Math.max(0, 110 - (performance.now() - at))); };
+  document.addEventListener('pointerdown', (e) => { const b = e.target.closest('button,a,summary'); if (!b) return; held?.classList.remove('dn'); held = b; at = performance.now(); b.classList.add('dn'); }, true);
+  for (const n of ['pointerup', 'pointercancel']) document.addEventListener(n, up, true);
+
+  /** 紙吹雪 */
+  function spray(x, y, n, far, colors, ms, fall) {
+    if (calm()) return;
+    const box = document.querySelector('dialog[open]') || document.body;
+    for (let i = 0; i < n; i++) {
+      const p = document.createElement('i'), a = (i / n) * Math.PI * 2 + Math.random(), r = far * (0.4 + Math.random() * 0.8), dx = Math.cos(a) * r, dy = Math.sin(a) * r;
+      p.className = 'paper'; p.style.cssText = `left:${x}px;top:${y}px;background:${colors[i % colors.length]}`; box.append(p);
+      const end = () => p.remove();
+      p.animate([{ transform: 'scale(.4)' }, { transform: `translate(${dx}px,${dy - far * 0.5}px) rotate(${a * 90}deg)`, offset: 0.35, easing: 'ease-in' }, { transform: `translate(${dx * 1.3}px,${dy + fall}px) rotate(${a * 300}deg)`, opacity: 0 }], { duration: ms, easing: OUT, fill: 'forwards' }).finished.then(end, end);
+    }
+  }
+
+  return {
+    buzz,
+    /** 開いたとき、順に出る */
+    stagger(els) { [...els].slice(0, 14).forEach((e, i) => go(e, [{ transform: 'translateY(18px) scale(.97)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 380, delay: i * 35, fill: 'backwards', easing: OUT })); },
+    /** タブが変わったら、進む向きから入る */
+    slide(el, way) { go(el, [{ transform: `translateX(${way * 26}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 260, easing: OUT }); },
+    /** 下から出る。動くものは1つだけにする */
+    rise(sheet) { go(sheet, [{ transform: 'translateY(100%)' }, { transform: 'none' }], { duration: 380, easing: 'cubic-bezier(.2,.9,.25,1)' }); },
+    /** 下へしまう */
+    fall(sheet, then) { const a = go(sheet, [{ transform: getComputedStyle(sheet).transform }, { transform: 'translateY(105%)' }], { duration: 200, easing: 'cubic-bezier(.4,0,1,.7)' }); if (a) a.finished.then(then, then); else then(); },
+    /** 印がぽんとはねる */
+    pop(el) { go(el, [{ transform: 'scale(.6)' }, { transform: 'scale(1.18)', offset: 0.45 }, { transform: 'none' }], { duration: 420, easing: SPRING }); },
+    /** 返事が全部済んだ */
+    party() { buzz([15, 60, 25]); spray(innerWidth / 2, innerHeight * 0.3, 44, 170, ['#ffc83d', '#4fd08a', '#ff7a70', '#58b7ff', '#b58cff'], 1500, 420); },
+    /** 見出しをつかんで下へ引くと閉じる（051） */
+    pull(root, sel, sheet, close) {
+      let y0 = 0, dy = 0, on = false;
+      root.addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse' || !e.target.closest(sel) || e.target.closest('button')) return; on = true; y0 = e.clientY; dy = 0; });
+      root.addEventListener('pointermove', (e) => { if (!on) return; dy = Math.max(0, e.clientY - y0); sheet.style.transform = `translateY(${dy}px)`; });
+      const end = () => { if (!on) return; on = false; if (dy > 90) return close(); const t = sheet.style.transform; sheet.style.transform = ''; if (dy) go(sheet, [{ transform: t }, { transform: 'none' }], { duration: 320, easing: SPRING }); };
+      for (const n of ['pointerup', 'pointercancel']) root.addEventListener(n, end);
+    },
+  };
+})();
