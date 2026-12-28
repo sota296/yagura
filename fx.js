@@ -46,6 +46,8 @@ window.Fx = (() => {
     rise(sheet) { go(sheet, [{ transform: 'translateY(100%)' }, { transform: 'none' }], { duration: 380, easing: 'cubic-bezier(.2,.9,.25,1)' }); },
     /** 下へしまう */
     fall(sheet, then) { const a = go(sheet, [{ transform: getComputedStyle(sheet).transform }, { transform: 'translateY(105%)' }], { duration: 200, easing: 'cubic-bezier(.4,0,1,.7)' }); if (a) a.finished.then(then, then); else then(); },
+    /** 右へしまう */
+    outRight(sheet, then) { const a = go(sheet, [{ transform: getComputedStyle(sheet).transform }, { transform: 'translateX(105%)' }], { duration: 200, easing: 'cubic-bezier(.4,0,1,.7)' }); if (a) a.finished.then(then, then); else then(); },
     /** 印がぽんとはねる */
     pop(el) { go(el, [{ transform: 'scale(.6)' }, { transform: 'scale(1.18)', offset: 0.45 }, { transform: 'none' }], { duration: 420, easing: SPRING }); },
     /** 返事が全部済んだ */
@@ -53,7 +55,7 @@ window.Fx = (() => {
     /** 横に払って切りかえる。指についてきて、離すと次の面が出る。go(向き, 下見) は、行けるなら true */
     swipe(root, sel, go) {
       let el = null, x0 = 0, y0 = 0, dx = 0, t0 = 0, lock = '', ate = 0;
-      root.addEventListener('pointerdown', (e) => { el = null; if (e.pointerType === 'mouse' || e.target.closest('.deck,.seg,.path,.chips,.bar')) return; el = e.target.closest(sel); x0 = e.clientX; y0 = e.clientY; dx = 0; lock = ''; t0 = performance.now(); });
+      root.addEventListener('pointerdown', (e) => { el = null; if (e.pointerType === 'mouse' || e.target.closest('.deck,.seg,.path,.chips,.bar,.pbar')) return; el = e.target.closest(sel); x0 = e.clientX; y0 = e.clientY; dx = 0; lock = ''; t0 = performance.now(); });
       root.addEventListener('pointermove', (e) => {
         if (!el) return; const mx = e.clientX - x0, my = e.clientY - y0;
         if (!lock) { if (Math.hypot(mx, my) < 10) return; lock = Math.abs(mx) > Math.abs(my) * 1.3 ? 'x' : 'y'; }
@@ -68,12 +70,38 @@ window.Fx = (() => {
       for (const n of ['pointerup', 'pointercancel']) root.addEventListener(n, end);
       root.addEventListener('click', (e) => { if (performance.now() - ate < 300) { e.preventDefault(); e.stopPropagation(); } }, true);
     },
+    /** 左端から右へ払って戻る */
+    edgeBack(root, sheet, can, back) {
+      let on = false, x0 = 0, y0 = 0, dx = 0, t0 = 0, lock = '', ate = 0;
+      root.addEventListener('pointerdown', (e) => {
+        on = false; if (e.pointerType === 'mouse' || !can()) return;
+        const r = sheet.getBoundingClientRect(); if (e.clientX - r.left > 44) return;
+        on = true; x0 = e.clientX; y0 = e.clientY; dx = 0; lock = ''; t0 = performance.now();
+      });
+      root.addEventListener('pointermove', (e) => {
+        if (!on) return; const mx = e.clientX - x0, my = e.clientY - y0;
+        if (!lock) { if (Math.hypot(mx, my) < 10) return; lock = mx > 0 && mx > Math.abs(my) * 1.2 ? 'x' : 'y'; }
+        if (lock !== 'x') return; dx = Math.max(0, mx); sheet.style.transform = `translateX(${dx}px)`;
+      });
+      const end = (e) => {
+        if (!on) return; on = false; if (lock !== 'x') return; ate = performance.now();
+        const t = sheet.style.transform;
+        if (e.type === 'pointerup' && (dx > 80 || (dx > 36 && performance.now() - t0 < 250))) { buzz(8); back('swipe'); return; }
+        sheet.style.transform = ''; if (dx) go0(sheet, [{ transform: t }, { transform: 'none' }], { duration: 280, easing: SPRING });
+      };
+      for (const n of ['pointerup', 'pointercancel']) root.addEventListener(n, end);
+      root.addEventListener('click', (e) => { if (performance.now() - ate < 300) { e.preventDefault(); e.stopPropagation(); } }, true);
+    },
     /** 見出しをつかんで下へ引くと閉じる（051） */
     pull(root, sel, sheet, close) {
-      let y0 = 0, dy = 0, on = false;
-      root.addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse' || !e.target.closest(sel) || e.target.closest('button')) return; on = true; y0 = e.clientY; dy = 0; });
-      root.addEventListener('pointermove', (e) => { if (!on) return; dy = Math.max(0, e.clientY - y0); sheet.style.transform = `translateY(${dy}px)`; });
-      const end = () => { if (!on) return; on = false; if (dy > 90) return close(); const t = sheet.style.transform; sheet.style.transform = ''; if (dy) go(sheet, [{ transform: t }, { transform: 'none' }], { duration: 320, easing: SPRING }); };
+      let x0 = 0, y0 = 0, dy = 0, on = false, lock = '';
+      root.addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse' || !e.target.closest(sel) || e.target.closest('button')) return; on = true; x0 = e.clientX; y0 = e.clientY; dy = 0; lock = ''; });
+      root.addEventListener('pointermove', (e) => {
+        if (!on) return; const mx = e.clientX - x0, my = e.clientY - y0;
+        if (!lock) { if (Math.hypot(mx, my) < 8) return; lock = my > 0 && my > Math.abs(mx) * 1.2 ? 'y' : 'x'; }
+        if (lock !== 'y') return; dy = Math.max(0, my); sheet.style.transform = `translateY(${dy}px)`;
+      });
+      const end = (e) => { if (!on) return; on = false; if (lock !== 'y') return; if (e.type === 'pointerup' && dy > 90) return close(); const t = sheet.style.transform; sheet.style.transform = ''; if (dy) go(sheet, [{ transform: t }, { transform: 'none' }], { duration: 320, easing: SPRING }); };
       for (const n of ['pointerup', 'pointercancel']) root.addEventListener(n, end);
     },
   };

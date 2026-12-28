@@ -26,7 +26,19 @@ window.Src = (() => {
     const [[, at], , ...rows] = t['進み具合'];
     const items = rows.filter((r) => say(r[0]) && STAGE[r[2]]).map(([id, project, stage, name, short, where, next, why, th]) => ({ id, project, stage: STAGE[stage], name, short, where, next, why, url: link(th) }));
     if (!projects.length || !items.length || !/^\d{4}-\d\d-\d\d \d\d:\d\d/.test(at)) throw 0;
-    return [{ updated: at.slice(0, 16).replace(' ', 'T') + ':00+09:00', projects, items, replies: [] }, story];
+    const plans = {};
+    if (Array.isArray(t['企画書'])) {
+      for (const r of t['企画書'].slice(1)) {
+        if (!Array.isArray(r)) continue;
+        const id = say(r[0]), raw = say(r[1]);
+        if (!id || !raw) continue;
+        try {
+          const v = JSON.parse(raw);
+          if (v && typeof v === 'object' && !Array.isArray(v)) plans[id] = v;
+        } catch { /* JSON が壊れた行は飛ばす */ }
+      }
+    }
+    return [{ updated: at.slice(0, 16).replace(' ', 'T') + ':00+09:00', projects, items, replies: [] }, story, plans];
   }
   async function ask(p) {
     const stop = new AbortController(), t = setTimeout(() => stop.abort(), 25000);
@@ -43,7 +55,7 @@ window.Src = (() => {
       if (!p) return fail(CLOSED);
       let shown = '', busy = false;
       // 前に見た中身をすぐ出してから、新しいものに替える
-      const show = (r, fresh) => { rooms = r.rooms; const key = JSON.stringify([r.tabs['プロジェクト'], r.tabs['進み具合'], r.tabs['経緯']]); if (key !== shown) { board(...read(r.tabs)); shown = key; } if (fresh) table(r.tabs['司令室']); };
+      const show = (r, fresh) => { rooms = r.rooms; const key = JSON.stringify([r.tabs['プロジェクト'], r.tabs['進み具合'], r.tabs['経緯'], r.tabs['企画書'] || null]); if (key !== shown) { board(...read(r.tabs)); shown = key; } if (fresh) table(r.tabs['司令室']); };
       const kept = mem('yagura-kept'); if (kept) try { show(kept); } catch { /* 前の形のものは使わない */ }
       const go = async () => {
         if (busy || document.visibilityState === 'hidden') return; busy = true;
