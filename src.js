@@ -24,7 +24,7 @@ window.Src = (() => {
     const num = (d) => d.split('/').reduce((a, n) => a * 100 + +n, 0), top = new Date(Date.now() + 324e5), today = (top.getUTCMonth() + 1) * 100 + top.getUTCDate(), age = (d) => (num(d) > today ? num(d) - 1300 : num(d));
     for (const p of Object.values(story)) p.log.sort((a, b) => age(b[0]) - age(a[0]));
     const [[, at], , ...rows] = t['進み具合'];
-    const items = rows.filter((r) => say(r[0]) && STAGE[r[2]]).map(([id, project, stage, name, short, where, next, why, th]) => ({ id, project, stage: STAGE[stage], name, short, where, next, why, url: link(th) }));
+    const items = rows.filter((r) => say(r[0]) && STAGE[r[2]]).map(([id, project, stage, name, short, where, next, why, th, wait]) => ({ id, project, stage: STAGE[stage], name, short, where, next, why, url: link(th), wait: say(wait) }));
     if (!projects.length || !items.length || !/^\d{4}-\d\d-\d\d \d\d:\d\d/.test(at)) throw 0;
     const plans = {};
     if (Array.isArray(t['企画書'])) {

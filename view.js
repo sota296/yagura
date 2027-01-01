@@ -103,14 +103,20 @@ window.View = (() => {
     if (oa !== null && ob !== null) return oa - ob;
     return oa !== null ? -1 : ob !== null ? 1 : 0;
   });
-  const nextRow = (M, p, i, o) => `<li><button class="row" data-item="${esc(i.id)}"><span class="col"><b>${jp(titleOf(M, i))}</b><small>${esc(p.name)}</small></span>${o !== null ? `<span class="ord">${o}</span>` : ''}${goCh}</button></li>`;
+  const nextRow = (M, p, i, o) => {
+    const sub = i.stage === 'later' && String(i.wait || '').trim() || p.name;
+    return `<li><button class="row" data-item="${esc(i.id)}"><span class="col"><b>${jp(titleOf(M, i))}</b><small>${esc(sub)}</small></span>${o !== null ? `<span class="ord">${o}</span>` : ''}${goCh}</button></li>`;
+  };
   const nextList = (M, l) => {
     if (!l.length) return '';
     return `<ul class="list">${byOrder(M, l).map((i) => nextRow(M, proj(M, i), i, orderOf(M, i))).join('')}</ul>`;
   };
   function pane(M) {
-    const s = M.st, b = ROOMS[s], late = s === 'queue' ? of(M, 'later') : [], l = of(M, s);
-    return `${nextList(M, l)}${late.length ? `<h2 class="sec">順番はまだ</h2>${nextList(M, late)}` : ''}${l.length || late.length ? '' : '<p class="list empty">今はありません</p>'}<p class="foot">${esc(UP[s])}</p>${b ? `<a class="btn" href="${esc(M.room(b[1]))}" target="_blank" rel="noopener">${g(G.chat)}${esc(b[0])}</a>` : ''}`;
+    const s = M.st, b = ROOMS[s], late = s === 'queue' ? of(M, 'later') : [], l = of(M, s), foot = `<p class="foot">${esc(UP[s])}</p>`;
+    const body = s === 'queue'
+      ? (l.length || late.length ? `${l.length ? `${nextList(M, l)}${foot}` : ''}${late.length ? `<h2 class="sec">きっかけ待ち</h2>${nextList(M, late)}` : ''}` : `<p class="list empty">今はありません</p>${foot}`)
+      : `${l.length ? nextList(M, l) : '<p class="list empty">今はありません</p>'}${foot}`;
+    return `${body}${b ? `<a class="btn" href="${esc(M.room(b[1]))}" target="_blank" rel="noopener">${g(G.chat)}${esc(b[0])}</a>` : ''}`;
   }
   const next = (M) => {
     const held = of(M, 'hold', 'stop');
