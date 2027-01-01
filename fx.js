@@ -92,17 +92,47 @@ window.Fx = (() => {
       for (const n of ['pointerup', 'pointercancel']) root.addEventListener(n, end);
       root.addEventListener('click', (e) => { if (performance.now() - ate < 300) { e.preventDefault(); e.stopPropagation(); } }, true);
     },
-    /** 見出しをつかんで下へ引くと閉じる（051） */
-    pull(root, sel, sheet, close) {
-      let x0 = 0, y0 = 0, dy = 0, on = false, lock = '';
-      root.addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse' || !e.target.closest(sel) || e.target.closest('button')) return; on = true; x0 = e.clientX; y0 = e.clientY; dy = 0; lock = ''; });
-      root.addEventListener('pointermove', (e) => {
-        if (!on) return; const mx = e.clientX - x0, my = e.clientY - y0;
-        if (!lock) { if (Math.hypot(mx, my) < 8) return; lock = my > 0 && my > Math.abs(mx) * 1.2 ? 'y' : 'x'; }
-        if (lock !== 'y') return; dy = Math.max(0, my); sheet.style.transform = `translateY(${dy}px)`;
-      });
-      const end = (e) => { if (!on) return; on = false; if (lock !== 'y') return; if (e.type === 'pointerup' && dy > 90) return close(); const t = sheet.style.transform; sheet.style.transform = ''; if (dy) go(sheet, [{ transform: t }, { transform: 'none' }], { duration: 320, easing: SPRING }); };
-      for (const n of ['pointerup', 'pointercancel']) root.addEventListener(n, end);
+    /** 一番上にあるとき下へ引くと閉じる（051）。iPhone Safari で効くよう touch で受ける */
+    pull(root, scroller, sheet, close) {
+      let x0 = 0, y0 = 0, dy = 0, on = false, lock = '', ate = 0, onBar = false;
+      const box = () => (typeof scroller === 'function' ? scroller() : scroller);
+      const back = () => { const t = sheet.style.transform; sheet.style.transform = ''; if (dy) go(sheet, [{ transform: t }, { transform: 'none' }], { duration: 320, easing: SPRING }); dy = 0; };
+      const cancel = () => { if (!on) return; const y = lock === 'y'; on = false; lock = ''; if (y) { ate = performance.now(); back(); } else dy = 0; };
+      root.addEventListener('touchstart', (e) => {
+        if (e.touches.length !== 1) return cancel();
+        if (!sheet.contains(e.target)) { on = false; return; }
+        onBar = Boolean(e.target.closest('.bar,.pbar'));
+        const s = box();
+        if (!onBar && s && s.scrollTop > 0) { on = false; return; }
+        const t = e.touches[0]; on = true; x0 = t.clientX; y0 = t.clientY; dy = 0; lock = '';
+      }, { passive: true });
+      root.addEventListener('touchmove', (e) => {
+        if (!on) return;
+        if (e.touches.length !== 1) return cancel();
+        if (lock === 'x') return;
+        const t = e.touches[0], mx = t.clientX - x0, my = t.clientY - y0;
+        if (!lock) {
+          const s = box();
+          if (!onBar && s && s.scrollTop > 0) { lock = 'x'; return; }
+          if (my > 0 && my > Math.abs(mx)) e.preventDefault();
+          if (Math.hypot(mx, my) < 8) return;
+          lock = my > 0 && my > Math.abs(mx) * 1.2 ? 'y' : 'x';
+          if (lock !== 'y') return;
+          if (held) { held.classList.remove('dn'); held = null; }
+        }
+        e.preventDefault();
+        dy = Math.max(0, my); sheet.style.transform = `translateY(${dy}px)`;
+      }, { passive: false });
+      root.addEventListener('touchend', (e) => {
+        if (!on || e.touches.length) return;
+        on = false;
+        if (lock !== 'y') { lock = ''; dy = 0; return; }
+        lock = ''; ate = performance.now();
+        if (dy > 90) { dy = 0; return close(); }
+        back();
+      }, { passive: true });
+      root.addEventListener('touchcancel', cancel, { passive: true });
+      root.addEventListener('click', (e) => { if (performance.now() - ate < 300) { e.preventDefault(); e.stopPropagation(); } }, true);
     },
   };
 })();

@@ -62,16 +62,16 @@
   function openProject(id) {
     const h = View.sheet(M, id); if (!h) return;
     itemView = null; dlg.classList.remove('full'); shown = { p: id, seg: null }; viewed([[id, 1]]);
-    box.innerHTML = h; box.style.transform = ''; box.scrollTop = 0; dlg.showModal(); box.focus({ preventScroll: true }); Fx.buzz(8); Fx.rise(box);
+    box.innerHTML = h; box.style.transform = ''; if (!dlg.open) dlg.showModal(); box.scrollTop = 0; box.focus({ preventScroll: true }); Fx.buzz(8); Fx.rise(box);
   }
   function openItem(id, from) {
     const h = View.itemPage(M, id); if (!h) return;
     if (!from) shown = null;
     itemView = { id, from };
     const wasOpen = dlg.open;
-    dlg.classList.add('full'); box.innerHTML = h; box.style.transform = ''; box.scrollTop = 0;
-    if (!wasOpen) { dlg.showModal(); box.focus({ preventScroll: true }); Fx.buzz(8); Fx.rise(box); }
-    else { box.focus({ preventScroll: true }); Fx.buzz(8); Fx.slide(box, 1); }
+    dlg.classList.add('full'); box.innerHTML = h; box.style.transform = '';
+    if (!wasOpen) { dlg.showModal(); box.scrollTop = 0; const pb = box.querySelector('.pbody'); if (pb) pb.scrollTop = 0; box.focus({ preventScroll: true }); Fx.buzz(8); Fx.rise(box); }
+    else { box.scrollTop = 0; const pb = box.querySelector('.pbody'); if (pb) pb.scrollTop = 0; box.focus({ preventScroll: true }); Fx.buzz(8); Fx.slide(box, 1); }
   }
   let closing = false;
   function shut(how) {
@@ -96,7 +96,7 @@
     }
     shut(how);
   }
-  Fx.pull(dlg, '.bar,.pbar', box, () => back('pull'));
+  Fx.pull(dlg, () => (dlg.classList.contains('full') ? box.querySelector('.pbody') : box), box, () => back('pull'));
   Fx.edgeBack(dlg, box, () => Boolean(itemView), (how) => back(how));
   dlg.addEventListener('cancel', (e) => { e.preventDefault(); back(); });
 
