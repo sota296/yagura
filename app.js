@@ -28,8 +28,8 @@
     mem.set('seen', { base: m.base, was: m.was, cur, logs, last: now });
   }
   function head() {
-    const big = M.src !== 'wait' && M.replies.length ? '返事待ち' : document.title, at = Math.min(new Date(M.D.updated), M.repliesAt ? new Date(M.repliesAt) : Infinity), old = Date.now() - at > 36 * HOUR;
-    $('h1').textContent = big;
+    const at = Math.min(new Date(M.D.updated), M.repliesAt ? new Date(M.repliesAt) : Infinity), old = Date.now() - at > 36 * HOUR;
+    $('h1').textContent = document.title;
     // ふだんは何も書かない。中身が古いときだけ知らせる
     $('#sum').textContent = old ? `更新が止まっています（${day(at)} の中身）` : '';
   }
@@ -44,11 +44,10 @@
     });
   };
   function draw() {
-    const x = $('.deck')?.scrollLeft || 0, sy = scrollY;
+    const sy = scrollY;
     const openFolds = new Set([...document.querySelectorAll('#view details[data-fold]')].filter((e) => e.open).map((e) => e.dataset.fold));
     $('#view').innerHTML = View.home(M, homeTab); head();
     document.querySelectorAll('#view details[data-fold]').forEach((e) => { if (openFolds.has(e.dataset.fold)) e.open = true; });
-    const d = $('.deck'); if (d) { d.scrollLeft = x; d.addEventListener('scroll', dots, { passive: true }); dots(); }
     if (sy) scrollTo(0, sy);
     if (dlg.open && itemView) {
       const h = View.itemPage(M, itemView.id);
@@ -60,7 +59,6 @@
       else shut();
     }
   }
-  function dots() { const d = $('.deck'), i = Math.round(d.scrollLeft / Math.max(1, (d.scrollWidth - d.clientWidth) / Math.max(1, d.children.length - 1))) || 0; document.querySelectorAll('.dots i').forEach((e, k) => e.classList.toggle('on', k === i)); }
 
   const viewed = (ids) => { const v = mem.get('viewed') || {}; for (const [id, always] of ids) if (always || !v[id]) v[id] = Date.now(); mem.set('viewed', v); };
   function openProject(id) {
@@ -115,13 +113,12 @@
   function toHomeSeg(i, peek) {
     const l = [...document.querySelectorAll('#view [data-hseg]')], was = pressed(l); if (i < 0 || i >= l.length || i === was) return false; if (peek) return true;
     homeTab = l[i].dataset.hseg; l[i].parentElement.style.setProperty('--at', i); l.forEach((b, k) => b.setAttribute('aria-pressed', k === i));
-    const stage = $('#view .h-stage'), top = stage ? stage.getBoundingClientRect().top + scrollY : 0;
     document.querySelectorAll('#view [data-hpane]').forEach((e) => { e.hidden = e.dataset.hpane !== homeTab; if (!e.hidden) Fx.slide(e, Math.sign(i - was)); });
-    if (stage && scrollY > top + 1) scrollTo(0, top);
+    scrollTo(0, 0);
     return true;
   }
   Fx.swipe(dlg, '.panes', (way, peek) => toSeg(pressed([...box.querySelectorAll('[data-seg]')]) + way, peek));
-  Fx.swipe($('#view'), '.h-panes', (way, peek) => toHomeSeg(pressed([...document.querySelectorAll('#view [data-hseg]')]) + way, peek));
+  Fx.swipe(document, (e) => (dlg.open || e.target.closest('dialog') ? null : $('#view .h-panes')), (way, peek) => toHomeSeg(pressed([...document.querySelectorAll('#view [data-hseg]')]) + way, peek));
   document.addEventListener('click', (e) => {
     const at = (s) => e.target.closest(s), p = at('[data-p]'), it = at('[data-item]'), mr = at('[data-more]'), c = at('a'), s = at('[data-seg]'), hs = at('[data-hseg]');
     if (hs) { if (toHomeSeg([...document.querySelectorAll('#view [data-hseg]')].indexOf(hs))) Fx.buzz(8); }
@@ -164,6 +161,10 @@
     viewed(d.items.map((i) => [i.project, 0])); look(); draw();
     if (first) Fx.stagger([...document.querySelectorAll('#view .row')].filter((e) => e.offsetParent)); first = false;
   }
-  document.addEventListener('visibilitychange', () => { if (M.D && document.visibilityState === 'visible') { look(); draw(); } });
+  document.addEventListener('visibilitychange', () => {
+    if (!M.D || document.visibilityState !== 'visible') return;
+    if (!dlg.open) { homeTab = 'build'; scrollTo(0, 0); }
+    look(); draw();
+  });
   Src.start({ board, table, old, fail: (t) => { if (!M.D) $('#view').innerHTML = `<p class="list empty">${t || '中身を読みこめませんでした。開き直してください。'}</p>`; } });
 }

@@ -52,15 +52,22 @@ window.Fx = (() => {
     party() { buzz([15, 60, 25]); spray(innerWidth / 2, innerHeight * 0.3, 44, 170, ['#ffc83d', '#4fd08a', '#ff7a70', '#58b7ff', '#b58cff'], 1500, 420); },
     /** 横に払って切りかえる。指についてきて、離すと次の面が出る。go(向き, 下見) は、行けるなら true */
     swipe(root, sel, go) {
-      let el = null, x0 = 0, y0 = 0, dx = 0, t0 = 0, lock = '', ate = 0;
-      root.addEventListener('pointerdown', (e) => { el = null; if (e.pointerType === 'mouse' || e.target.closest('.deck,.seg,.bar,.pbar')) return; el = e.target.closest(sel); x0 = e.clientX; y0 = e.clientY; dx = 0; lock = ''; t0 = performance.now(); });
+      let el = null, pid = -1, x0 = 0, y0 = 0, dx = 0, t0 = 0, lock = '', ate = 0;
+      root.addEventListener('pointerdown', (e) => {
+        el = null;
+        if (e.pointerType === 'mouse' || (typeof sel === 'string' && e.target.closest('.seg,.bar,.pbar'))) return;
+        el = typeof sel === 'function' ? sel(e) : e.target.closest(sel);
+        if (!el) return;
+        pid = e.pointerId; x0 = e.clientX; y0 = e.clientY; dx = 0; lock = ''; t0 = performance.now();
+      });
       root.addEventListener('pointermove', (e) => {
-        if (!el) return; const mx = e.clientX - x0, my = e.clientY - y0;
-        if (!lock) { if (Math.hypot(mx, my) < 10) return; lock = Math.abs(mx) > Math.abs(my) * 1.3 ? 'x' : 'y'; }
+        if (!el || e.pointerId !== pid) return; const mx = e.clientX - x0, my = e.clientY - y0;
+        if (!lock) { if (Math.hypot(mx, my) < 10) return; lock = Math.abs(mx) > Math.abs(my) * 1.3 ? 'x' : 'y'; if (lock === 'x' && held) { held.classList.remove('dn'); held = null; } }
         if (lock !== 'x') return; dx = mx; el.style.transform = `translateX(${go(Math.sign(-dx), true) ? dx : dx * 0.25}px)`;
       });
       const end = (e) => {
-        const a = el; el = null; if (!a || lock !== 'x') return; ate = performance.now();
+        if (!el || e.pointerId !== pid) return;
+        const a = el; el = null; if (lock !== 'x') return; ate = performance.now();
         const t = a.style.transform, way = Math.sign(-dx); a.style.transform = '';
         if (e.type === 'pointerup' && (Math.abs(dx) > 70 || (Math.abs(dx) > 30 && performance.now() - t0 < 250)) && go(way, true)) { buzz(8); go(way); return; }
         go0(a, [{ transform: t }, { transform: 'none' }], { duration: 280, easing: SPRING });

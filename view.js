@@ -17,7 +17,7 @@ window.View = (() => {
   const go = g('<path d="m9 5 7 7-7 7"/>'), backIc = g('<path d="m15 5-7 7 7 7"/>');
   const goCh = go.replace('class="g"', 'class="g ch"');
   const dn = g('<path d="m4 8.5 8 7 8-7"/>').replace('class="g"', 'class="g ch"');
-  const cross = g('<path d="M6 6l12 12M18 6 6 18"/>'), tick = g('<path d="M5 12.500l4.500 4.500L19 7.500"/>');
+  const cross = g('<path d="M6 6l12 12M18 6 6 18"/>');
 
   const LEAD = ['live', 'verify', 'build', 'queue', 'plan', 'later', 'idea', 'hold', 'stop'];
   const G = {
@@ -86,12 +86,6 @@ window.View = (() => {
     if (compact) return `<a class="ask" style="${color(p)}" href="${esc(r.url)}" target="_blank" rel="noopener"><span class="tx">${macIcon(r.mac)}<b class="q">${jp(q)}</b>${ab}${at ? `<time class="at">${esc(at)}</time>` : ''}</span><span class="go">${go}</span></a>`;
     return `<a class="ask" style="${color(p)}" href="${esc(r.url)}" target="_blank" rel="noopener"><span class="hd">${icon(p, 32)}<span>${esc(p.name)}</span>${macIcon(r.mac)}</span><b class="q">${jp(q)}</b>${ab}<span class="go">${at ? `<time class="at">${esc(at)}</time>` : ''}${go}</span></a>`;
   };
-  function asks(M) {
-    if (M.src === 'wait') return '<div class="wait" aria-label="返事待ちを確認しています"></div>';
-    const warn = M.src === 'old' ? '<p class="warn">最新の返事待ちを読めませんでした。前の控えです。</p>' : '', l = sortReplies(M.replies);
-    if (!l.length) return warn || `<div class="done"><i>${tick}</i><p>返事はすべて済みました</p></div>`;
-    return `${warn}<div class="deck">${l.map((r) => ask(M, r, false, true)).join('')}</div>${l.length > 1 ? `<div class="dots" aria-hidden="true">${l.map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</div>` : ''}`;
-  }
 
   const dot = '<i class="new" role="img" aria-label="新しい動き"></i>';
   const tile = (M, p) => {
@@ -111,23 +105,28 @@ window.View = (() => {
     return oa !== null ? -1 : ob !== null ? 1 : 0;
   });
   const dotEnd = (s) => { const t = String(s || '').trim(); return t ? (/[。？！?!]$/.test(t) ? t : `${t}。`) : ''; };
-  const replyOf = (M, i) => { const th = tid(i.url); return th ? M.replies.find((r) => r.th === th) || null : null; };
-  const isWaiting = (M, i) => Boolean(replyOf(M, i));
+  const repliesOf = (M, i) => { const th = tid(i.url); return th ? sortReplies(M.replies.filter((r) => r.th === th)) : []; };
+  const isWaiting = (M, i) => repliesOf(M, i).length > 0;
+  const orphanReplies = (M) => {
+    const bound = new Set(M.D.items.map((i) => tid(i.url)).filter(Boolean));
+    return sortReplies(M.replies.filter((r) => !r.th || !bound.has(r.th)));
+  };
   const itemCard = (M, i, tab) => {
     const p = proj(M, i), isWait = tab === 'wait', o = isWait ? orderOf(M, i) : null;
     const where = tab === 'build' || tab === 'verify' ? dotEnd(i.where) : '';
     const waitWhy = isWait ? String(i.wait || '').trim() : '';
     const waitBadge = isWaiting(M, i) ? '<span class="st st-wait">返事待ち</span>' : '';
     const stopBadge = i.stage === 'stop' ? '<span class="st st-gray">中止</span>' : '';
-    return `<li><button class="row" data-item="${esc(i.id)}">${M.moved[i.id] ? dot : ''}${icon(p, 28)}<span class="col"><b>${jp(titleOf(M, i))}</b>${where ? `<small class="c-where">${jp(where)}</small>` : ''}${waitWhy ? `<small class="c-wait">${jp(waitWhy)}</small>` : ''}<span class="c-sub"><small>${jp(p.name)}</small>${waitBadge}${stopBadge}</span></span>${o !== null ? `<span class="ord">${o}</span>` : ''}${goCh}</button></li>`;
+    return `<li><button class="row" data-item="${esc(i.id)}">${M.moved[i.id] ? dot : ''}${waitBadge}${icon(p, 28)}<span class="col"><b>${jp(titleOf(M, i))}</b>${where ? `<small class="c-where">${jp(where)}</small>` : ''}${waitWhy ? `<small class="c-wait">${jp(waitWhy)}</small>` : ''}<span class="c-sub"><small>${jp(p.name)}</small>${stopBadge}</span></span>${o !== null ? `<span class="ord">${o}</span>` : ''}${goCh}</button></li>`;
   };
-  const cardsHtml = (M, k, items) => {
-    if (!items.length) return '<p class="empty">なし</p>';
+  const cardsHtml = (M, k, items, orphans = []) => {
+    const askHtml = orphans.length ? `<div class="h-asks">${orphans.map((r) => ask(M, r, false, true)).join('')}</div>` : '';
+    if (!items.length) return askHtml || '<p class="empty">なし</p>';
     if (k === 'wait') {
       const ord = items.filter((x) => orderOf(M, x) !== null), rest = items.filter((x) => orderOf(M, x) === null);
-      if (ord.length && rest.length) return `<ul class="cards">${ord.map((x) => itemCard(M, x, k)).join('')}</ul><ul class="cards">${rest.map((x) => itemCard(M, x, k)).join('')}</ul>`;
+      if (ord.length && rest.length) return `${askHtml}<ul class="cards">${ord.map((x) => itemCard(M, x, k)).join('')}</ul><ul class="cards">${rest.map((x) => itemCard(M, x, k)).join('')}</ul>`;
     }
-    return `<ul class="cards">${items.map((x) => itemCard(M, x, k)).join('')}</ul>`;
+    return `${askHtml}<ul class="cards">${items.map((x) => itemCard(M, x, k)).join('')}</ul>`;
   };
   function home(M, tab = 'build') {
     const tabs = [
@@ -139,12 +138,15 @@ window.View = (() => {
       ['live', '稼働', of(M, 'live').filter((i) => !i.next)],
       ['hold', '保留', of(M, 'hold', 'stop')],
     ];
+    const orphans = orphanReplies(M);
+    const hasWait = (k, items) => items.some((i) => isWaiting(M, i)) || (k === 'build' && orphans.length > 0);
     const idx = tabs.findIndex((t) => t[0] === tab), at = idx >= 0 ? idx : 3;
-    const nav = `<div class="h-tabs"><div class="seg" style="--n:${tabs.length};--at:${at}"><i></i>${tabs.map(([k, t], i) => `<button data-hseg="${k}" aria-pressed="${i === at}">${esc(t)}</button>`).join('')}</div></div>`;
-    const panes = `<div class="h-panes">${tabs.map(([k, , items], i) => `<section data-hpane="${k}"${i === at ? '' : ' hidden'}>${cardsHtml(M, k, items)}</section>`).join('')}</div>`;
+    const warn = M.src === 'old' ? '<p class="warn">最新の返事待ちを読めませんでした。前の控えです。</p>' : '';
+    const nav = `<div class="h-tabs"><div class="seg" style="--n:${tabs.length};--at:${at}"><i></i>${tabs.map(([k, t, items], i) => `<button data-hseg="${k}" aria-pressed="${i === at}"><span class="h-lbl">${esc(t)}${hasWait(k, items) ? '<i class="h-dot" aria-hidden="true"></i>' : ''}</span></button>`).join('')}</div></div>`;
+    const panes = `<div class="h-panes">${tabs.map(([k, , items], i) => `<section data-hpane="${k}"${i === at ? '' : ' hidden'}>${cardsHtml(M, k, items, k === 'build' ? orphans : [])}</section>`).join('')}</div>`;
     const pjList = projects(M).sort((a, b) => since(a.log?.[0]?.[0]) - since(b.log?.[0]?.[0]));
     const pjFold = pjList.length ? `<details class="fold" data-fold="projects"><summary><span>プロジェクト</span><span class="fcnt">${pjList.length}</span>${goCh}</summary><ul class="list pj-list">${pjList.map((p) => tile(M, p)).join('')}</ul></details>` : '';
-    return `${asks(M)}<div class="h-stage">${nav}${panes}${pjFold}</div>`;
+    return `${warn}<div class="h-stage">${panes}${pjFold}</div>${nav}`;
   }
 
   // 経緯：1件1行（プロジェクト画面で使用）
@@ -178,9 +180,9 @@ window.View = (() => {
     const i = M.D.items.find((x) => x.id === id);
     if (!i) return '';
     const p = proj(M, i), pl = planOf(M, i), o = orderOf(M, i);
-    const rep = replyOf(M, i), hasCard = Boolean(i.url);
+    const reps = repliesOf(M, i), hasCard = Boolean(i.url);
     const [stLabel, stCls] = badgeOf(i);
-    const meta = `<div class="pmeta"><span class="st ${stCls}">${esc(stLabel)}</span>${rep && !hasCard ? '<span class="st st-wait">返事待ち</span>' : ''}${o !== null ? `<span class="pord">順番 ${o}</span>` : ''}</div>`;
+    const meta = `<div class="pmeta"><span class="st ${stCls}">${esc(stLabel)}</span>${reps.length && !hasCard ? '<span class="st st-wait">返事待ち</span>' : ''}${o !== null ? `<span class="pord">順番 ${o}</span>` : ''}</div>`;
     const where = dotEnd(i.where), nxt = String(i.next || '').trim();
     const stateSecs = [
       sec('今の状態', where ? `<p class="pt">${jp(where)}</p>` : ''),
@@ -233,8 +235,8 @@ window.View = (() => {
     }
     const doc = sections ? `<div class="pdoc">${sections}</div>` : '';
     const card = hasCard
-      ? (rep
-        ? ask(M, { ...rep, url: i.url }, false, true, p)
+      ? (reps.length
+        ? reps.map((r) => ask(M, { ...r, url: i.url }, false, true, p)).join('')
         : `<a class="ask" style="${color(p)}" href="${esc(i.url)}" target="_blank" rel="noopener"><span class="hd">${icon(p, 32)}<span>${esc(p.name)}</span></span><b class="q">${jp('Claude のスレッドを開く')}</b><span class="go">${go}</span></a>`)
       : '';
     return `<div class="ppage"><div class="pbar"><button class="pback" data-back>${backIc}<span>戻る</span></button>${hasCard ? '' : `<span class="ppj">${jp(p.name)}</span>`}</div><div class="pbody">${card}<h3 id="dt" class="pti">${jp(titleOf(M, i))}</h3>${meta}${doc}</div></div>`;
