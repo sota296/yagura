@@ -48,14 +48,12 @@ window.Fx = (() => {
     fall(sheet, then) { const a = go(sheet, [{ transform: getComputedStyle(sheet).transform }, { transform: 'translateY(105%)' }], { duration: 200, easing: 'cubic-bezier(.4,0,1,.7)' }); if (a) a.finished.then(then, then); else then(); },
     /** 右へしまう */
     outRight(sheet, then) { const a = go(sheet, [{ transform: getComputedStyle(sheet).transform }, { transform: 'translateX(105%)' }], { duration: 200, easing: 'cubic-bezier(.4,0,1,.7)' }); if (a) a.finished.then(then, then); else then(); },
-    /** 印がぽんとはねる */
-    pop(el) { go(el, [{ transform: 'scale(.6)' }, { transform: 'scale(1.18)', offset: 0.45 }, { transform: 'none' }], { duration: 420, easing: SPRING }); },
     /** 返事が全部済んだ */
     party() { buzz([15, 60, 25]); spray(innerWidth / 2, innerHeight * 0.3, 44, 170, ['#ffc83d', '#4fd08a', '#ff7a70', '#58b7ff', '#b58cff'], 1500, 420); },
     /** 横に払って切りかえる。指についてきて、離すと次の面が出る。go(向き, 下見) は、行けるなら true */
     swipe(root, sel, go) {
       let el = null, x0 = 0, y0 = 0, dx = 0, t0 = 0, lock = '', ate = 0;
-      root.addEventListener('pointerdown', (e) => { el = null; if (e.pointerType === 'mouse' || e.target.closest('.deck,.seg,.path,.chips,.bar,.pbar')) return; el = e.target.closest(sel); x0 = e.clientX; y0 = e.clientY; dx = 0; lock = ''; t0 = performance.now(); });
+      root.addEventListener('pointerdown', (e) => { el = null; if (e.pointerType === 'mouse' || e.target.closest('.deck,.seg,.bar,.pbar')) return; el = e.target.closest(sel); x0 = e.clientX; y0 = e.clientY; dx = 0; lock = ''; t0 = performance.now(); });
       root.addEventListener('pointermove', (e) => {
         if (!el) return; const mx = e.clientX - x0, my = e.clientY - y0;
         if (!lock) { if (Math.hypot(mx, my) < 10) return; lock = Math.abs(mx) > Math.abs(my) * 1.3 ? 'x' : 'y'; }

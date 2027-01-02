@@ -4,10 +4,14 @@ window.View = (() => {
   /** 言葉の途中で行が変わらないよう、切れてよい所にだけ印を入れる（助詞や閉じかっこは前につける） */
   const seg = window.Intl?.Segmenter && new Intl.Segmenter('ja', { granularity: 'word' });
   const jp = (s) => {
-    if (!seg) return esc(s);
-    const out = [];
-    for (const { segment: w } of seg.segment(String(s ?? ''))) { const l = out.length - 1; if (l >= 0 && (/^([\u3041-\u309fー]|[、。」』）】・？！…○〜～\s]+|られ[るた]|れ[るた]|せる|させる|中|度|用|的|版)$/.test(w) || (/^[\u3041-\u309fー]{2}$/.test(w) && !/[のをがはにとで]$/.test(out[l])) || /[「『（【〜～]$/.test(out[l]))) out[l] += w; else out.push(w); }
-    return out.map(esc).join('<wbr>');
+    const run = (t) => {
+      if (!t) return '';
+      if (!seg) return esc(t);
+      const out = [];
+      for (const { segment: w } of seg.segment(t)) { const l = out.length - 1; if (l >= 0 && (/^([\u3041-\u309fー]|[、。」』）】・？！…○〜～\s]+|られ[るた]|れ[るた]|せる|させる|中|度|用|的|版)$/.test(w) || (/^[\u3041-\u309fー]{2}$/.test(w) && !/[のをがはにとで]$/.test(out[l])) || /[「『（【〜～]$/.test(out[l]))) out[l] += w; else out.push(w); }
+      return out.map(esc).join('<wbr>');
+    };
+    return String(s ?? '').split(/([（(](?:\d{4}\/)?\d{1,2}\/\d{1,2}[）)])/).map((p, i) => (i % 2 ? `<span class="nw">${esc(p)}</span>` : run(p))).join('');
   };
   const g = (p) => `<svg class="g" viewBox="0 0 24 24" aria-hidden="true">${p}</svg>`;
   const go = g('<path d="m9 5 7 7-7 7"/>'), backIc = g('<path d="m15 5-7 7 7 7"/>');
@@ -15,9 +19,6 @@ window.View = (() => {
   const dn = g('<path d="m4 8.5 8 7 8-7"/>').replace('class="g"', 'class="g ch"');
   const cross = g('<path d="M6 6l12 12M18 6 6 18"/>'), tick = g('<path d="M5 12.500l4.500 4.500L19 7.500"/>');
 
-  // 段階の言葉（AGENTS.md「開発で使う言葉」）
-  const W = { idea: '構想', plan: '企画', queue: '待機', later: '待機', build: '開発', verify: '検証', live: '稼働', hold: '保留', stop: '中止' };
-  const STEP = { idea: 1, plan: 2, later: 3, queue: 3, build: 4, verify: 5, live: 6 };
   const LEAD = ['live', 'verify', 'build', 'queue', 'plan', 'later', 'idea', 'hold', 'stop'];
   const G = {
     screen: '<rect x="6" y="2.500" width="12" height="19" rx="3"/><path d="M9.500 7h5M9.500 11h5M11 18h2"/>',
@@ -69,13 +70,12 @@ window.View = (() => {
 
   const num = (d) => { const [m, x] = d.split('/').map(Number); return m * 100 + x; };
   const date = (ago) => { const d = new Date(Date.now() + 324e5 - ago * 864e5); return `${d.getUTCMonth() + 1}/${d.getUTCDate()}`; };
-  const age = (d) => (num(d) > num(date(0)) ? num(d) - 1300 : num(d));
   const since = (d) => { if (!d) return 999; const [m, x] = d.split('/').map(Number), t = new Date(Date.now() + 324e5), y = t.getUTCFullYear() - (num(d) > num(date(0)) ? 1 : 0); return Math.round((Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), t.getUTCDate()) - Date.UTC(y, m - 1, x)) / 864e5); };
 
   /** 返事待ちの札 */
   const macIcon = (m) => m ? `<em class="mac ${m === '操作' ? 'do' : 'on'}" role="img" aria-label="${m === '操作' ? 'Mac で操作が必要' : 'Mac を開いておく必要'}">${g(m === '操作' ? '<rect x="5" y="5" width="14" height="10" rx="1.500"/><path d="M2.500 19h19M11 8.500l4 2-1.700.6-.6 1.700z"/>' : '<rect x="5" y="5" width="14" height="10" rx="1.500"/><path d="M2.500 19h19"/>')}<i></i></em>` : '';
-  const ask = (M, r, compact, hideAb) => {
-    const p = find(M, M.owner(r)) || { ...OTHER, name: '開発司令室' };
+  const ask = (M, r, compact, hideAb, projOverride) => {
+    const p = projOverride || find(M, M.owner(r)) || { ...OTHER, name: '開発司令室' };
     const title = clean(r.title), when = title.match(/[（(](\d{1,2}日\d{1,2}:\d{2})[）)]$/);
     const t = when ? title.slice(0, when.index).trim() : title, a = clean(r.ask);
     const ti = /[？?]$/.test(t) || /^①/.test(a) ? t : a || t;
@@ -90,7 +90,7 @@ window.View = (() => {
     if (M.src === 'wait') return '<div class="wait" aria-label="返事待ちを確認しています"></div>';
     const warn = M.src === 'old' ? '<p class="warn">最新の返事待ちを読めませんでした。前の控えです。</p>' : '', l = sortReplies(M.replies);
     if (!l.length) return warn || `<div class="done"><i>${tick}</i><p>返事はすべて済みました</p></div>`;
-    return `${warn}<div class="deck">${l.map((r) => ask(M, r)).join('')}</div>${l.length > 1 ? `<div class="dots" aria-hidden="true">${l.map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</div>` : ''}`;
+    return `${warn}<div class="deck">${l.map((r) => ask(M, r, false, true)).join('')}</div>${l.length > 1 ? `<div class="dots" aria-hidden="true">${l.map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</div>` : ''}`;
   }
 
   const dot = '<i class="new" role="img" aria-label="新しい動き"></i>';
@@ -98,18 +98,9 @@ window.View = (() => {
     const e = p.log?.[0], n = M.away(p.id);
     return `<li><button class="row tile" data-p="${esc(p.id)}">${p.moved || M.fresh[p.id] ? dot : ''}${icon(p, 40)}<span class="col"><b>${jp(p.name)}</b><small>${jp(e ? e[2] : p.what || p.lead.name)}</small></span>${n > 6 ? `<time>${n}日前</time>` : ''}${goCh}</button></li>`;
   };
-  const grid = (M) => {
-    const l = projects(M).filter((p) => p.asks.length || p.items.some((i) => STEP[i.stage] > 3)).sort((a, b) => since(a.log?.[0]?.[0]) - since(b.log?.[0]?.[0]));
-    return `<h2 class="sec">プロジェクト</h2><ul class="list pj-list">${l.map((p) => tile(M, p)).join('')}</ul>`;
-  };
 
-  // これから：段階の切りかえ
-  const UP = {
-    idea: 'AI が1つずつ選び、中身を固めます。', plan: '固まったら、作るかを聞きます。', queue: '開発が空いたら、上から始めます。',
-    build: '同時に進めるのは2つまでです。', verify: '試して OK をもらえたら、稼働へ進みます。', live: '毎日使えるものです。',
-  };
-  const STAGES = ['idea', 'plan', 'queue', 'build', 'verify', 'live'], ROOMS = { queue: ['順番を変える', 'hq'], idea: ['先に進める', 'lab'] };
-  const of = (M, ...s) => M.D.items.filter((i) => s.includes(i.stage)), same = (s) => (s === 'queue' ? ['queue', 'later'] : [s]);
+  // ホーム：段階ごとの一覧
+  const of = (M, ...s) => M.D.items.filter((i) => s.includes(i.stage));
   const proj = (M, i) => [...(M.D.projects || []), OTHER].find((x) => x.id === i.project) || OTHER;
   const planOf = (M, i) => (i && M.P && typeof M.P === 'object' && M.P[i.id] && typeof M.P[i.id] === 'object' ? M.P[i.id] : null);
   const titleOf = (M, i) => String(planOf(M, i)?.title || '').trim() || i.short || i.name;
@@ -119,29 +110,45 @@ window.View = (() => {
     if (oa !== null && ob !== null) return oa - ob;
     return oa !== null ? -1 : ob !== null ? 1 : 0;
   });
-  const nextRow = (M, p, i, o) => {
-    const sub = i.stage === 'later' && String(i.wait || '').trim() || p.name;
-    return `<li><button class="row" data-item="${esc(i.id)}"><span class="col"><b>${jp(titleOf(M, i))}</b><small>${esc(sub)}</small></span>${o !== null ? `<span class="ord">${o}</span>` : ''}${goCh}</button></li>`;
-  };
-  const nextList = (M, l) => {
-    if (!l.length) return '';
-    return `<ul class="list">${byOrder(M, l).map((i) => nextRow(M, proj(M, i), i, orderOf(M, i))).join('')}</ul>`;
-  };
-  function pane(M) {
-    const s = M.st, b = ROOMS[s], late = s === 'queue' ? of(M, 'later') : [], l = of(M, s), foot = `<p class="foot">${esc(UP[s])}</p>`;
-    const body = s === 'queue'
-      ? (l.length || late.length ? `${l.length ? `${nextList(M, l)}${foot}` : ''}${late.length ? `<h2 class="sec">きっかけ待ち</h2>${nextList(M, late)}` : ''}` : `<p class="list empty">今はありません</p>${foot}`)
-      : `${l.length ? nextList(M, l) : '<p class="list empty">今はありません</p>'}${foot}`;
-    return `${body}${b ? `<a class="btn" href="${esc(M.room(b[1]))}" target="_blank" rel="noopener">${g(G.chat)}${esc(b[0])}</a>` : ''}`;
-  }
-  const next = (M) => {
-    const held = of(M, 'hold', 'stop');
-    return `<ol class="path">${STAGES.map((s) => { const n = of(M, ...same(s)).length; return `<li><button data-st="${s}" aria-pressed="${s === M.st}" class="${n ? '' : 'zero'}"><i>${n}</i>${esc(W[s])}</button></li>`; }).join('')}</ol><div class="pane">${pane(M)}</div>${held.length ? `<details class="fold"><summary><span>保留・中止</span><span class="fcnt">${held.length}</span>${goCh}</summary>${nextList(M, held)}</details>` : ''}`;
-  };
-
-  // これまで：1件1行（左に日付固定幅、右に題。押すと要約とだれがが開く。最初は全部閉じる）
-  const WHO = { me: '自分', hq: '司令室', lab: '企画室' };
   const dotEnd = (s) => { const t = String(s || '').trim(); return t ? (/[。？！?!]$/.test(t) ? t : `${t}。`) : ''; };
+  const replyOf = (M, i) => { const th = tid(i.url); return th ? M.replies.find((r) => r.th === th) || null : null; };
+  const isWaiting = (M, i) => Boolean(replyOf(M, i));
+  const itemCard = (M, i, tab) => {
+    const p = proj(M, i), isWait = tab === 'wait', o = isWait ? orderOf(M, i) : null;
+    const where = tab === 'build' || tab === 'verify' ? dotEnd(i.where) : '';
+    const waitWhy = isWait ? String(i.wait || '').trim() : '';
+    const waitBadge = isWaiting(M, i) ? '<span class="st st-wait">返事待ち</span>' : '';
+    const stopBadge = i.stage === 'stop' ? '<span class="st st-gray">中止</span>' : '';
+    return `<li><button class="row" data-item="${esc(i.id)}">${M.moved[i.id] ? dot : ''}${icon(p, 28)}<span class="col"><b>${jp(titleOf(M, i))}</b>${where ? `<small class="c-where">${jp(where)}</small>` : ''}${waitWhy ? `<small class="c-wait">${jp(waitWhy)}</small>` : ''}<span class="c-sub"><small>${jp(p.name)}</small>${waitBadge}${stopBadge}</span></span>${o !== null ? `<span class="ord">${o}</span>` : ''}${goCh}</button></li>`;
+  };
+  const cardsHtml = (M, k, items) => {
+    if (!items.length) return '<p class="empty">なし</p>';
+    if (k === 'wait') {
+      const ord = items.filter((x) => orderOf(M, x) !== null), rest = items.filter((x) => orderOf(M, x) === null);
+      if (ord.length && rest.length) return `<ul class="cards">${ord.map((x) => itemCard(M, x, k)).join('')}</ul><ul class="cards">${rest.map((x) => itemCard(M, x, k)).join('')}</ul>`;
+    }
+    return `<ul class="cards">${items.map((x) => itemCard(M, x, k)).join('')}</ul>`;
+  };
+  function home(M, tab = 'build') {
+    const tabs = [
+      ['idea', '構想', of(M, 'idea')],
+      ['plan', '企画', of(M, 'plan')],
+      ['wait', '待機', byOrder(M, of(M, 'queue', 'later'))],
+      ['build', '開発', [...of(M, 'build')].sort((a, b) => (b.active ? 1 : 0) - (a.active ? 1 : 0))],
+      ['verify', '検証', [...of(M, 'verify'), ...of(M, 'live').filter((i) => i.next)]],
+      ['live', '稼働', of(M, 'live').filter((i) => !i.next)],
+      ['hold', '保留', of(M, 'hold', 'stop')],
+    ];
+    const idx = tabs.findIndex((t) => t[0] === tab), at = idx >= 0 ? idx : 3;
+    const nav = `<div class="h-tabs"><div class="seg" style="--n:${tabs.length};--at:${at}"><i></i>${tabs.map(([k, t], i) => `<button data-hseg="${k}" aria-pressed="${i === at}">${esc(t)}</button>`).join('')}</div></div>`;
+    const panes = `<div class="h-panes">${tabs.map(([k, , items], i) => `<section data-hpane="${k}"${i === at ? '' : ' hidden'}>${cardsHtml(M, k, items)}</section>`).join('')}</div>`;
+    const pjList = projects(M).sort((a, b) => since(a.log?.[0]?.[0]) - since(b.log?.[0]?.[0]));
+    const pjFold = pjList.length ? `<details class="fold" data-fold="projects"><summary><span>プロジェクト</span><span class="fcnt">${pjList.length}</span>${goCh}</summary><ul class="list pj-list">${pjList.map((p) => tile(M, p)).join('')}</ul></details>` : '';
+    return `${asks(M)}<div class="h-stage">${nav}${panes}${pjFold}</div>`;
+  }
+
+  // 経緯：1件1行（プロジェクト画面で使用）
+  const WHO = { me: '自分', hq: '司令室', lab: '企画室' };
   const day = (d) => (d === date(0) ? '今日' : d === date(1) ? '昨日' : d);
   const story = ([d, k, t, s, w, gpt], fresh) => {
     const n = WHO[w] || WHO.hq, body = dotEnd(s);
@@ -152,31 +159,33 @@ window.View = (() => {
     if (!log.length) return '';
     return `<ul class="list story-list">${log.map((e, idx) => story(e, idx < n)).join('')}</ul>`;
   };
-  const told = (M) => projects(M).filter((p) => p.log?.length).sort((a, b) => age(b.log[0][0]) - age(a.log[0][0]));
-  function past(M) {
-    const l = told(M); if (!l.length) return '<p class="list empty">まだ記録がありません</p>';
-    const p = l.find((x) => x.id === M.pj) || l[0]; M.pj = p.id;
-    return `<div class="chips">${l.map((x) => `<button data-pj="${esc(x.id)}" aria-pressed="${x.id === p.id}">${icon(x, 40)}<span>${esc(x.name)}</span>${(M.fresh[x.id] || 0) ? dot : ''}</button>`).join('')}</div><div class="hpane">${history(M, p)}</div>`;
-  }
 
   /** 1件のページ（1枚の白いかたまりに項目を並べる） */
   const badgeOf = (i) => {
-    if (i.stage === 'build') return ['開発中', 'st-build'];
-    if (i.stage === 'verify' || (i.stage === 'live' && i.next)) return ['確認待ち', 'st-verify'];
+    if (i.stage === 'verify' || (i.stage === 'live' && i.next)) return ['検証', 'st-verify'];
+    if (i.stage === 'build') return ['開発', 'st-build'];
+    if (i.stage === 'queue' || i.stage === 'later') return ['待機', 'st-gray'];
+    if (i.stage === 'plan') return ['企画', 'st-gray'];
+    if (i.stage === 'idea') return ['構想', 'st-gray'];
     if (i.stage === 'live') return ['稼働', 'st-verify'];
-    if (i.stage === 'queue') return ['順番待ち', 'st-gray'];
     if (i.stage === 'hold') return ['保留', 'st-gray'];
     if (i.stage === 'stop') return ['中止', 'st-gray'];
-    return ['あとで', 'st-gray'];
+    return ['構想', 'st-gray'];
   };
   const sec = (title, body) => (body ? `<section class="psec"><h4 class="ph">${esc(title)}</h4>${body}</section>` : '');
+  const norm = (s) => String(s || '').trim().replace(/[。？！?!]$/, '');
   function itemPage(M, id) {
     const i = M.D.items.find((x) => x.id === id);
     if (!i) return '';
     const p = proj(M, i), pl = planOf(M, i), o = orderOf(M, i);
-    const th = tid(i.url), waiting = Boolean(th && M.replies.some((r) => r.th === th));
+    const rep = replyOf(M, i), hasCard = Boolean(i.url);
     const [stLabel, stCls] = badgeOf(i);
-    const meta = `<div class="pmeta"><span class="st ${stCls}">${esc(stLabel)}</span>${waiting ? '<span class="st st-wait">返事待ち</span>' : ''}${o !== null ? `<span class="pord">順番 ${o}</span>` : ''}</div>`;
+    const meta = `<div class="pmeta"><span class="st ${stCls}">${esc(stLabel)}</span>${rep && !hasCard ? '<span class="st st-wait">返事待ち</span>' : ''}${o !== null ? `<span class="pord">順番 ${o}</span>` : ''}</div>`;
+    const where = dotEnd(i.where), nxt = String(i.next || '').trim();
+    const stateSecs = [
+      sec('今の状態', where ? `<p class="pt">${jp(where)}</p>` : ''),
+      sec('次にやること', nxt && norm(nxt) !== norm(where) ? `<p class="pt p-next">${jp(nxt)}</p>` : ''),
+    ];
     let sections = '';
     if (pl) {
       const why = String(pl.why || '').trim(), now = String(pl.now || '').trim();
@@ -196,7 +205,7 @@ window.View = (() => {
         changeHtml = sec('変わること', `<div class="pairs">${parts.join('')}</div>`);
       } else {
         changeHtml = [
-          sec('いま', now ? `<p class="pt">${jp(now)}</p>` : ''),
+          sec('いま', now && norm(now) !== norm(where) ? `<p class="pt">${jp(now)}</p>` : ''),
           sec('こうなる', can ? `<p class="pt p-can">${jp(can)}</p>` : ''),
         ].join('');
       }
@@ -208,6 +217,7 @@ window.View = (() => {
       }).join('')}</ul>` : '';
       const notHtml = not.length ? `<ul class="pitems tight">${not.map((t) => `<li><p class="pt">${jp(t)}</p></li>`).join('')}</ul>` : '';
       sections = [
+        ...stateSecs,
         sec('背景', why ? `<p class="pt">${jp(why)}</p>` : ''),
         changeHtml,
         sec('できあがりの条件', doneHtml),
@@ -215,16 +225,19 @@ window.View = (() => {
         sec('大きさ', size ? `<p class="pt">${jp(size)}</p>` : ''),
       ].join('');
     } else {
-      const where = dotEnd(i.where), nxt = String(i.next || '').trim(), why = dotEnd(i.why);
+      const why = dotEnd(i.why);
       sections = [
-        sec('今の状態', where ? `<p class="pt">${jp(where)}</p>` : ''),
-        sec('次にやること', nxt ? `<p class="pt">${jp(nxt)}</p>` : ''),
-        sec('ねらい', why ? `<p class="pt">${jp(why)}</p>` : ''),
+        ...stateSecs,
+        sec('ねらい', why && norm(why) !== norm(where) && norm(why) !== norm(nxt) ? `<p class="pt">${jp(why)}</p>` : ''),
       ].join('');
     }
     const doc = sections ? `<div class="pdoc">${sections}</div>` : '';
-    const foot = i.url ? `<div class="pfoot"><a class="pth" href="${esc(i.url)}" target="_blank" rel="noopener">スレッド${go}</a></div>` : '';
-    return `<div class="ppage"><div class="pbar"><button class="pback" data-back>${backIc}<span>戻る</span></button><span class="ppj">${jp(p.name)}</span></div><div class="pbody${foot ? '' : ' nofoot'}"><h3 id="dt" class="pti">${jp(titleOf(M, i))}</h3>${meta}${doc}</div>${foot}</div>`;
+    const card = hasCard
+      ? (rep
+        ? ask(M, { ...rep, url: i.url }, false, true, p)
+        : `<a class="ask" style="${color(p)}" href="${esc(i.url)}" target="_blank" rel="noopener"><span class="hd">${icon(p, 32)}<span>${esc(p.name)}</span></span><b class="q">${jp('Claude のスレッドを開く')}</b><span class="go">${go}</span></a>`)
+      : '';
+    return `<div class="ppage"><div class="pbar"><button class="pback" data-back>${backIc}<span>戻る</span></button>${hasCard ? '' : `<span class="ppj">${jp(p.name)}</span>`}</div><div class="pbody">${card}<h3 id="dt" class="pti">${jp(titleOf(M, i))}</h3>${meta}${doc}</div></div>`;
   }
 
   /** プロジェクトの画面：「これから」「これまで」の2タブ */
@@ -234,7 +247,9 @@ window.View = (() => {
     const pRow = (i, showOrd, extra) => {
       const o = showOrd ? orderOf(M, i) : null;
       const sub = String((showOrd ? planOf(M, i)?.sum : '') || i.next || '').trim();
-      return `<li${extra ? ' class="extra" hidden' : ''}><button class="row" data-item="${esc(i.id)}"><span class="col"><b>${jp(titleOf(M, i))}</b>${sub ? `<small>${jp(sub)}</small>` : ''}</span>${o !== null ? `<span class="ord">${o}</span>` : ''}${goCh}</button></li>`;
+      const waitBadge = isWaiting(M, i) ? '<span class="st st-wait">返事待ち</span>' : '';
+      const stopBadge = i.stage === 'stop' ? '<span class="st st-gray">中止</span>' : '';
+      return `<li${extra ? ' class="extra" hidden' : ''}><button class="row" data-item="${esc(i.id)}"><span class="col"><b>${jp(titleOf(M, i))}</b>${sub ? `<small>${jp(sub)}</small>` : ''}</span>${waitBadge}${stopBadge}${o !== null ? `<span class="ord">${o}</span>` : ''}${goCh}</button></li>`;
     };
     const group = (title, items, max = 5) => {
       if (!items.length) return '';
@@ -249,13 +264,14 @@ window.View = (() => {
     };
     const asksHtml = p.asks.length ? `<h2 class="sec">返事待ち</h2>${p.asks.map(sheetAsk).join('')}` : '';
     const held = pick('hold', 'stop');
-    const heldHtml = held.length ? `<details class="fold"><summary><span>保留・中止</span><span class="fcnt">${held.length}</span>${goCh}</summary><ul class="list">${held.map((i) => pRow(i, true, false)).join('')}</ul></details>` : '';
+    const heldHtml = held.length ? `<details class="fold"><summary><span>保留</span><span class="fcnt">${held.length}</span>${goCh}</summary><ul class="list">${held.map((i) => pRow(i, true, false)).join('')}</ul></details>` : '';
     const nextHtml = [
       asksHtml,
-      group('開発中', byOrder(M, pick('build'))),
-      group('確認待ち', [...pick('verify'), ...pick('live').filter((i) => i.next)]),
-      group('順番待ち', byOrder(M, pick('queue'))),
-      group('あとで', pick('later', 'plan', 'idea')),
+      group('検証', [...pick('verify'), ...pick('live').filter((i) => i.next)]),
+      group('開発', [...pick('build')].sort((a, b) => (b.active ? 1 : 0) - (a.active ? 1 : 0))),
+      group('待機', [...byOrder(M, pick('queue')), ...pick('later')]),
+      group('企画', pick('plan')),
+      group('構想', pick('idea')),
       heldHtml,
     ].join('');
     const can = pick('live').filter((i) => i.name !== p.name);
@@ -270,11 +286,5 @@ window.View = (() => {
     return `<div class="fill" style="${color(p)}"><div class="bar"><div class="id">${icon(p, 40)}<h3 id="dt">${esc(p.name)}</h3><button class="x" data-close aria-label="閉じる">${cross}</button></div>${tabs.length > 1 ? `<div class="seg" style="--n:${tabs.length};--at:${at}"><i></i>${tabs.map(([k, t], i) => `<button data-seg="${k}" aria-pressed="${i === at}">${esc(t)}</button>`).join('')}</div>` : ''}</div><div class="panes">${tabs.map(([k, , h], i) => `<section data-pane="${k}" ${i === at ? '' : 'hidden'}>${h}</section>`).join('')}</div></div>`;
   }
 
-  const TABS = [['past', 'これまで', g('<circle cx="12" cy="12" r="8.500"/><path d="M12 7.500V12l3 2"/>')], ['home', 'ホーム', g('<path d="M4 11.500 12 5l8 6.500V20h-5.500v-5h-5v5H4z"/>')], ['next', 'これから', g('<path d="M4 20h5v-5h5v-5h5V5"/><path d="m15.500 5 3.500 0 0 3.500"/>')]];
-  return {
-    TABS, sheet, itemPage, pane, past, STAGES, W,
-    page: (M, tab) => (tab === 'home' ? asks(M) + grid(M) : tab === 'past' ? past(M) : next(M)),
-    wide: (M) => `${asks(M)}<div class="two"><section>${grid(M)}<details class="fold"><summary><span>これまで</span>${goCh}</summary>${past(M)}</details></section><aside><h2 class="sec">これから</h2>${next(M)}</aside></div>`,
-    nav: (M, tab) => { const n = M.src === 'wait' ? 0 : M.replies.length; return `<i></i>${TABS.map(([id, t, s]) => `<button data-tab="${id}" ${id === tab ? 'aria-current="page"' : ''}>${s}${esc(t)}${id === 'home' && n ? `<em class="num" aria-label="返事待ち ${n}件">${n}</em>` : ''}</button>`).join('')}`; },
-  };
+  return { home, sheet, itemPage };
 })();
