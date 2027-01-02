@@ -63,10 +63,15 @@ window.View = (() => {
     return +y === t.getUTCFullYear() && +mo === t.getUTCMonth() + 1 && +d === t.getUTCDate() ? `本日${+h}:${mi}更新` : `${+mo}月${+d}日 ${+h}:${mi}更新`;
   };
   const ask = (M, r, compact, hideAb) => {
-    const p = find(M, M.owner(r)) || { ...OTHER, name: '開発司令室' }, ti = /[？?]$/.test(r.title) || /^①/.test(r.ask || '') ? r.title : r.ask || r.title;
+    const p = find(M, M.owner(r)) || { ...OTHER, name: '開発司令室' };
+    const clean = (s) => String(s || '').replace(/[（(]Q\d+[）)]/g, '').trim();
+    const title = clean(r.title), when = title.match(/[（(](\d{1,2}日\d{1,2}:\d{2})[）)]$/);
+    const t = when ? title.slice(0, when.index).trim() : title, a = clean(r.ask);
+    const ti = /[？?]$/.test(t) || /^①/.test(a) ? t : a || t;
     const head = p.name + 'の', flat = ti.replace(/^(\S+)\s+の/, '$1の'), q = flat.startsWith(head) && flat.length > head.length + 4 ? flat.slice(head.length).trim() : ti;
-    const said = String(r.about || '').match(/[^。]+。?/g) || [], tell = said.length > 1 && /です。$/.test(said[0]) ? said.slice(1) : said;
-    const at = replyAt(r.at), ab = !hideAb && tell.length ? `<span class="ab">${tell.map((t) => `<span>${jp(t.replace(/。$/, ''))}</span>`).join('')}</span>` : '';
+    const at = [when && when[1] + 'に質問', replyAt(r.at)].filter(Boolean).join('・');
+    const tell = hideAb ? [] : clean(r.about).match(/[^。]+。?/g) || [];
+    const ab = tell.length ? `<span class="ab">${tell.map((t) => `<span>${jp(t.replace(/。$/, ''))}</span>`).join('')}</span>` : '';
     if (compact) return `<a class="ask" style="${color(p)}" href="${esc(r.url)}" target="_blank" rel="noopener"><span class="tx">${macIcon(r.mac)}<b class="q">${jp(q)}</b>${ab}${at ? `<time class="at">${esc(at)}</time>` : ''}</span><span class="go">${go}</span></a>`;
     return `<a class="ask" style="${color(p)}" href="${esc(r.url)}" target="_blank" rel="noopener"><span class="hd">${icon(p, 32)}<span>${esc(p.name)}</span>${macIcon(r.mac)}</span><b class="q">${jp(q)}</b>${ab}<span class="go">${at ? `<time class="at">${esc(at)}</time>` : ''}${go}</span></a>`;
   };
