@@ -30,7 +30,7 @@
     mem.set('seen', { base: m.base, was: m.was, cur, logs, last: now });
   }
   function head() {
-    const big = wide.matches || tab === 'home' ? (M.src !== 'wait' && M.replies.length ? `返事待ち ${M.replies.length}` : document.title) : View.TABS.find((t) => t[0] === tab)[1], at = Math.min(new Date(M.D.updated), M.repliesAt ? new Date(M.repliesAt) : Infinity), old = Date.now() - at > 36 * HOUR;
+    const big = wide.matches || tab === 'home' ? (M.src !== 'wait' && M.replies.length ? '返事待ち' : document.title) : View.TABS.find((t) => t[0] === tab)[1], at = Math.min(new Date(M.D.updated), M.repliesAt ? new Date(M.repliesAt) : Infinity), old = Date.now() - at > 36 * HOUR;
     $('h1').textContent = $('#mini').textContent = big;
     // ふだんは何も書かない。中身が古いときだけ知らせる
     $('#sum').textContent = old ? `更新が止まっています（${day(at)} の中身）` : '';

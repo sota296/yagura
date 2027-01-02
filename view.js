@@ -37,13 +37,31 @@ window.View = (() => {
   const color = (p) => `--c:${safeColor(p)}`;
   const tid = (u) => (String(u || '').match(/thread=(cmsg_\w+)/) || [])[1] || '';
 
+  const clean = (s) => String(s || '').replace(/[（(]Q\d+[）)]/g, '').trim();
+  const replyTime = (r) => {
+    const m = String(r.at || '').trim().match(/^(\d{4})-(\d{1,2})-(\d{1,2})\s+(\d{1,2}):(\d{2})$/);
+    if (m) return { y: +m[1], mo: +m[2], d: +m[3], hm: `${+m[4]}:${m[5]}`, t: Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]) };
+    const w = clean(r.title).match(/[（(](\d{1,2})日(\d{1,2}):(\d{2})[）)]$/);
+    if (!w) return null;
+    const n = new Date(Date.now() + 324e5), d = +w[1], prev = d > n.getUTCDate();
+    const mo = prev ? (n.getUTCMonth() || 12) : n.getUTCMonth() + 1, y = n.getUTCFullYear() - (prev && !n.getUTCMonth() ? 1 : 0);
+    return { y, mo, d, hm: `${+w[2]}:${w[3]}`, t: Date.UTC(y, mo - 1, d, +w[2], +w[3]) };
+  };
+  const replyAt = (r) => {
+    const x = replyTime(r); if (!x) return '';
+    const n = new Date(Date.now() + 324e5);
+    const diff = Math.round((Date.UTC(n.getUTCFullYear(), n.getUTCMonth(), n.getUTCDate()) - Date.UTC(x.y, x.mo - 1, x.d)) / 864e5);
+    return diff === 0 ? `本日 ${x.hm}` : diff === 1 ? `昨日 ${x.hm}` : `${x.y}/${x.mo}/${x.d}`;
+  };
+  const sortReplies = (l) => [...l].sort((a, b) => (replyTime(b)?.t ?? -1) - (replyTime(a)?.t ?? -1));
+
   /** 項目をプロジェクトごとにまとめ、動いているものから並べる */
   function projects(M) {
     const D = M.D, all = [...(D.projects || []), OTHER], known = new Set(all.map((p) => p.id));
     const rank = (i) => LEAD.indexOf(i.stage);
     return all.map((p) => {
       const items = D.items.filter((i) => (known.has(i.project) ? i.project : 'other') === p.id).sort((a, b) => rank(a) - rank(b));
-      const asks = M.replies.filter((r) => M.owner(r) === p.id);
+      const asks = sortReplies(M.replies.filter((r) => M.owner(r) === p.id));
       return { ...p, ...(M.S[p.id] || {}), items, asks, lead: items[0], moved: items.filter((i) => M.moved[i.id]).length };
     }).filter((p) => p.items.length).sort((a, b) => (b.asks.length > 0) - (a.asks.length > 0) || rank(a.lead) - rank(b.lead));
   }
@@ -56,20 +74,13 @@ window.View = (() => {
 
   /** 返事待ちの札 */
   const macIcon = (m) => m ? `<em class="mac ${m === '操作' ? 'do' : 'on'}" role="img" aria-label="${m === '操作' ? 'Mac で操作が必要' : 'Mac を開いておく必要'}">${g(m === '操作' ? '<rect x="5" y="5" width="14" height="10" rx="1.500"/><path d="M2.500 19h19M11 8.500l4 2-1.700.6-.6 1.700z"/>' : '<rect x="5" y="5" width="14" height="10" rx="1.500"/><path d="M2.500 19h19"/>')}<i></i></em>` : '';
-  const replyAt = (s) => {
-    const m = String(s || '').trim().match(/^(\d{4})-(\d{1,2})-(\d{1,2})\s+(\d{1,2}):(\d{2})$/);
-    if (!m) return '';
-    const t = new Date(Date.now() + 324e5), [, y, mo, d, h, mi] = m;
-    return +y === t.getUTCFullYear() && +mo === t.getUTCMonth() + 1 && +d === t.getUTCDate() ? `本日${+h}:${mi}更新` : `${+mo}月${+d}日 ${+h}:${mi}更新`;
-  };
   const ask = (M, r, compact, hideAb) => {
     const p = find(M, M.owner(r)) || { ...OTHER, name: '開発司令室' };
-    const clean = (s) => String(s || '').replace(/[（(]Q\d+[）)]/g, '').trim();
     const title = clean(r.title), when = title.match(/[（(](\d{1,2}日\d{1,2}:\d{2})[）)]$/);
     const t = when ? title.slice(0, when.index).trim() : title, a = clean(r.ask);
     const ti = /[？?]$/.test(t) || /^①/.test(a) ? t : a || t;
     const head = p.name + 'の', flat = ti.replace(/^(\S+)\s+の/, '$1の'), q = flat.startsWith(head) && flat.length > head.length + 4 ? flat.slice(head.length).trim() : ti;
-    const at = [when && when[1] + 'に質問', replyAt(r.at)].filter(Boolean).join('・');
+    const at = replyAt(r);
     const tell = hideAb ? [] : clean(r.about).match(/[^。]+。?/g) || [];
     const ab = tell.length ? `<span class="ab">${tell.map((t) => `<span>${jp(t.replace(/。$/, ''))}</span>`).join('')}</span>` : '';
     if (compact) return `<a class="ask" style="${color(p)}" href="${esc(r.url)}" target="_blank" rel="noopener"><span class="tx">${macIcon(r.mac)}<b class="q">${jp(q)}</b>${ab}${at ? `<time class="at">${esc(at)}</time>` : ''}</span><span class="go">${go}</span></a>`;
@@ -77,7 +88,7 @@ window.View = (() => {
   };
   function asks(M) {
     if (M.src === 'wait') return '<div class="wait" aria-label="返事待ちを確認しています"></div>';
-    const warn = M.src === 'old' ? '<p class="warn">最新の返事待ちを読めませんでした。前の控えです。</p>' : '', l = M.replies;
+    const warn = M.src === 'old' ? '<p class="warn">最新の返事待ちを読めませんでした。前の控えです。</p>' : '', l = sortReplies(M.replies);
     if (!l.length) return warn || `<div class="done"><i>${tick}</i><p>返事はすべて済みました</p></div>`;
     return `${warn}<div class="deck">${l.map((r) => ask(M, r)).join('')}</div>${l.length > 1 ? `<div class="dots" aria-hidden="true">${l.map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</div>` : ''}`;
   }
